@@ -217,7 +217,6 @@ def shap_random_forest(rf_bundle, X_test, y_test, feat_names):
 
     X_test_sc = rf_scaler.transform(X_test)
 
-    # Sous-échantillon
     rng = np.random.RandomState(42)
     sample_idx = rng.choice(len(X_test_sc), min(300, len(X_test_sc)), replace=False)
     X_sample = X_test_sc[sample_idx]
@@ -231,11 +230,26 @@ def shap_random_forest(rf_bundle, X_test, y_test, feat_names):
     else:
         sv_rf_fraud = sv_rf
 
+    # ── Force 2D if needed ────────────────────────────────────────────────────
+    if sv_rf_fraud.ndim == 3:
+        sv_rf_fraud = sv_rf_fraud[:, :, 1]  # keep class 1 slice
+
+    # ── Bar plot (mean |SHAP|) — clean and readable ───────────────────────────
+    mean_abs = np.abs(sv_rf_fraud).mean(axis=0)
+    fi_rf = pd.DataFrame({"Feature": feat_names, "Mean |SHAP|": mean_abs})
+    fi_rf = fi_rf.sort_values("Mean |SHAP|", ascending=False).head(15)
+
     fig, ax = plt.subplots(figsize=(10, 7))
-    shap.summary_plot(sv_rf_fraud, X_sample, feature_names=feat_names,
-                      show=False, max_display=15, plot_type="bar")
-    plt.title("SHAP — Random Forest\nImportance Globale (classe Fraude)",
-              fontweight="bold", fontsize=12)
+    bars = ax.barh(fi_rf["Feature"][::-1], fi_rf["Mean |SHAP|"][::-1],
+                   color="steelblue", edgecolor="white", alpha=0.85)
+    ax.set_xlabel("Valeur SHAP moyenne (|impact| sur la sortie du modèle)")
+    ax.set_title("SHAP — Random Forest\nImportance Globale (classe Fraude)",
+                 fontweight="bold", fontsize=12)
+    ax.grid(axis="x", alpha=0.3)
+    for bar, val in zip(bars, fi_rf["Mean |SHAP|"][::-1]):
+        ax.text(bar.get_width() + max(fi_rf["Mean |SHAP|"]) * 0.01,
+                bar.get_y() + bar.get_height() / 2,
+                f"{val:.4f}", va="center", fontsize=9)
     plt.tight_layout()
     plt.savefig(FIGURES / "18_shap_rf_importance.png", dpi=150, bbox_inches="tight")
     plt.close()
